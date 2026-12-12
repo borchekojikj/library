@@ -1,0 +1,5 @@
+# Apache: nobody can open the code, the database or the notes for developers.
+Options -Indexes
+RedirectMatch 404 /(Classes|Components|Database|tests|\.git)(/|$)
+RedirectMatch 404 \.(sql|sqlite|md|drawio)$
+RedirectMatch 404 /(Autoload|Helpers|config|config\.example|router)\.php$

@@ -1,31 +1,13 @@
 <?php
 
-
-
 require_once '../Autoload.php';
-require_once '../Classes/Category.php';
+require_post();
+require_admin();
 
-$categoryTitle = ucfirst($_POST['category']);
-
-$errors = [];
-
-
-
-if (strlen($categoryTitle) < 3) {
-    $errors['category'] = "Category hat to be minimum 3 Characters";
-    $_SESSION['errors'] = $errors;
-    header("Location: {$_SERVER['HTTP_REFERER']}?status=errors");
-    die();
+$title = input('title');
+if ($error = Category::check($title, null, $connObj)) {
+    form_failed('category', 'Admin-views/view-categories.php', ['title' => $error], ['title' => $title]);
 }
 
-
-Category::addCategoryToDatabase($categoryTitle, $connObj);
-
-
-if ($status) {
-    header("Location: ../Admin-views/view-categories.php?status=success");
-    die();
-} else {
-    header("Location: ../Admin-views/view-categories.php?status=error");
-    die();
-}
+Category::addCategoryToDatabase($title, $connObj);
+redirect('Admin-views/view-categories.php', "$title was added.");

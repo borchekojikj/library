@@ -1,114 +1,59 @@
 <?php
 
-
 class Category
 {
-
-    private $title;
-    private $connObj;
-
-    public function __construct($title, $connObj)
+    public static function fetchCategories(PDO $connObj): array
     {
-        $this->setTitle($title);
-        $this->setConnObj($connObj);
+        return $connObj->query('SELECT category.*, (SELECT COUNT(*) FROM book WHERE book.category_id = category.id) AS books
+            FROM category WHERE deleted = 0 ORDER BY title')->fetchAll();
     }
 
-    // CREATE
-    public static function addCategoryToDatabase($title, $connObj)
+    public static function fetchCategorieWithId(int $categoryId, PDO $connObj): ?array
     {
+        $statement = $connObj->prepare('SELECT * FROM category WHERE id = :id');
+        $statement->execute(['id' => $categoryId]);
 
-        $sql = "INSERT INTO category (title) VALUES (:title)";
-        $statement = $connObj->prepare($sql);
-        $statement->bindParam(':title', $title, \PDO::PARAM_STR);
-        $status = $statement->execute();
-
-        return $status;
+        return $statement->fetch() ?: null;
     }
 
-    // READ
-    public static function fetchCategories($connObj)
+    /** A category that was deleted earlier comes back, with its books. */
+    public static function addCategoryToDatabase(string $title, PDO $connObj): void
     {
-        $sql = "SELECT * FROM category WHERE deleted=0";
-        $statement = $connObj->query($sql);
-        $categories = $statement->fetchAll(PDO::FETCH_ASSOC);
-        return $categories;
+        $same = self::fetchCategorieWithTitle($title, $connObj);
+        if ($same) {
+            $connObj->prepare('UPDATE category SET title = :title, deleted = 0 WHERE id = :id')->execute(['title' => $title, 'id' => $same['id']]);
+        } else {
+            $connObj->prepare('INSERT INTO category (title, deleted) VALUES (:title, 0)')->execute(['title' => $title]);
+        }
     }
 
-    // DELETE
-    public static function deleteCategory($CategoryId, $connObj)
+    public static function editCategory(int $categoryId, string $title, PDO $connObj): void
     {
-
-        $id = $CategoryId;
-        $query = "UPDATE category SET deleted=1 WHERE id=:id";
-        $stmt = $connObj->prepare($query);
-        $stmt->bindParam(':id', $id);
-        $status = $stmt->execute();
-
-        return $status;
+        $connObj->prepare('UPDATE category SET title = :title WHERE id = :id')->execute(['title' => $title, 'id' => $categoryId]);
     }
 
-    // UPDATE
-    public static function editCategory($CategoryId, $title, $connObj)
+    /** The category stays in the database, and its books are hidden from readers. */
+    public static function deleteCategory(int $categoryId, PDO $connObj): void
     {
-
-        $id = $CategoryId;
-        $query = "UPDATE category
-        SET title=:title
-        WHERE id=:id";
-        $stmt = $connObj->prepare($query);
-        $stmt->bindParam(':id', $id);
-        $stmt->bindParam(':title', $title);
-        $stmt->execute();
+        $connObj->prepare('UPDATE category SET deleted = 1 WHERE id = :id')->execute(['id' => $categoryId]);
     }
 
-
-    public static function fetchCategorieWithId($categoryId, $connObj)
+    /** What is wrong with a new title, if anything. $categoryId is the one being changed. */
+    public static function check(string $title, ?int $categoryId, PDO $connObj): ?string
     {
-        $sql = "SELECT * FROM category WHERE id=:id";
-        $statement = $connObj->prepare($sql);
-        $statement->bindParam(':id', $categoryId, PDO::PARAM_INT);
-        $statement->execute();
-        $categorie = $statement->fetch(PDO::FETCH_ASSOC);
-        return $categorie;
+        if (mb_strlen($title) < 3 || mb_strlen($title) > 50) {
+            return 'Use 3 to 50 characters.';
+        }
+        $same = self::fetchCategorieWithTitle($title, $connObj);
+
+        return $same && (int) $same['id'] !== $categoryId && !$same['deleted'] ? 'This category is there already.' : null;
     }
 
-    /**
-     * Get the value of title
-     */
-    public function getTitle()
+    private static function fetchCategorieWithTitle(string $title, PDO $connObj): ?array
     {
-        return $this->title;
-    }
+        $statement = $connObj->prepare('SELECT * FROM category WHERE LOWER(title) = LOWER(:title) ORDER BY deleted, id');
+        $statement->execute(['title' => $title]);
 
-    /**
-     * Set the value of title
-     *
-     * @return  self
-     */
-    public function setTitle($title)
-    {
-        $this->title = $title;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of connObj
-     */
-    public function getConnObj()
-    {
-        return $this->connObj;
-    }
-
-    /**
-     * Set the value of connObj
-     *
-     * @return  self
-     */
-    public function setConnObj($connObj)
-    {
-        $this->connObj = $connObj;
-
-        return $this;
+        return $statement->fetch() ?: null;
     }
 }

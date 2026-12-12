@@ -1,134 +1,43 @@
 <?php
 
-
-
 class User
 {
-    private $username;
-    private $password;
-    private $connObj;
-
-    public function __construct($username, $password, $connObj)
+    public static function exists(string $username, PDO $connObj): bool
     {
-        $this->setPassword($password);
-        $this->setUsername($username);
-        $this->setConnObj($connObj);
+        return self::fetch($username, $connObj) !== null;
     }
 
-    public function userExists()
+    /** Returns the id of the new reader. */
+    public static function saveUserToDatabase(string $username, string $password, PDO $connObj): int
     {
-        $connObj = $this->getConnObj();
-        $username = $this->getUsername();
-        $sql = "SELECT * FROM users WHERE username = :username";
-        $statement = $connObj->prepare($sql);
+        $connObj->prepare('INSERT INTO users (username, password, role) VALUES (:username, :password, 0)')
+            ->execute(['username' => $username, 'password' => password_hash($password, PASSWORD_DEFAULT)]);
 
-        $statement->bindParam(':username', $username, \PDO::PARAM_STR);
-        $statement->execute();
-        $user = $statement->fetch(\PDO::FETCH_ASSOC);
-        if (!empty($user)) {
-            return true;
-        }
-        return false;
+        return (int) $connObj->lastInsertId();
     }
 
-    public function saveUserToDatabase()
+    /** The user, if the password is right. */
+    public static function authenticate(string $username, string $password, PDO $connObj): ?array
     {
-        $connObj = $this->getConnObj();
-        $sql = "INSERT INTO users (username, password) VALUES (:username, :password)";
-        $statement = $connObj->prepare($sql);
+        $user = self::fetch($username, $connObj);
+        // Checking something in any case takes the same time, so nobody can find out which names exist.
+        $hash = $user['password'] ?? '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
 
-        $data = [
-            'username' => $this->getUsername(),
-            'password' => $this->getPassword(),
-        ];
-        $status = $statement->execute($data);
-
-        return $status;
+        return password_verify($password, $hash) && $user ? $user : null;
     }
 
-
-    public function authenticate()
+    /** Starts the visit of this person, in a fresh session. */
+    public static function logIn(int $id, string $username, bool $admin): void
     {
-
-        $username = strtolower($this->getUsername());
-        $password = $this->getPassword();
-        $connObj = $this->getConnObj();
-
-        $sql = "SELECT * FROM users WHERE username = :username";
-
-        $statement = $connObj->prepare($sql);
-        $statement->bindParam(':username', $username, \PDO::PARAM_STR);
-        $statement->execute();
-        $user = $statement->fetch(\PDO::FETCH_ASSOC);
-
-        if (!empty($user) && password_verify($password, $user['password'])) {
-            return [
-                'id' => $user['id'],
-                'role' => $user['role'],
-                'username' => $user['username']
-            ];
-        } else {
-            return false;
-        }
+        session_regenerate_id(true);
+        $_SESSION = ['userId' => $id, 'username' => $username, 'status' => $admin ? 'admin' : 'user'];
     }
 
-    /**
-     * Get the value of password
-     */
-    public function getPassword()
+    private static function fetch(string $username, PDO $connObj): ?array
     {
-        return $this->password;
-    }
+        $statement = $connObj->prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(:username)');
+        $statement->execute(['username' => $username]);
 
-    /**
-     * Set the value of password
-     *
-     * @return  self
-     */
-    public function setPassword($password)
-    {
-        $this->password = $password;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of username
-     */
-    public function getUsername()
-    {
-        return $this->username;
-    }
-
-    /**
-     * Set the value of username
-     *
-     * @return  self
-     */
-    public function setUsername($username)
-    {
-        $this->username = $username;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of connObj
-     */
-    public function getConnObj()
-    {
-        return $this->connObj;
-    }
-
-    /**
-     * Set the value of connObj
-     *
-     * @return  self
-     */
-    public function setConnObj($connObj)
-    {
-        $this->connObj = $connObj;
-
-        return $this;
+        return $statement->fetch() ?: null;
     }
 }

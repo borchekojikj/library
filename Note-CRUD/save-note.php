@@ -1,39 +1,18 @@
 <?php
 
-
 require_once '../Autoload.php';
-require_once '../Classes/Note.php';
+require_post();
 
+$userId = require_login();
+$bookId = (int) input('bookId');
+$note = input('note');
 
-
-
-
-// Retrieve the raw POST data
-$postData = file_get_contents("php://input");
-
-
-
-// Decode the JSON data
-$request = json_decode($postData);
-
-$note = $request->content;
-$bookId = $request->bookId;
-$userId = $request->userId;
-
-if (strlen($note) === 0) {
-    echo json_encode(['success' => 0, 'error' => 'Failed to delete note']);
-    die();
+if (!Book::fetchBookWithId($bookId, $connObj)) {
+    stop(404, 'This book is not here', 'It may have been removed from the library.');
+}
+if ($error = Note::checkText($note)) {
+    form_failed('note', "book-display.php?id=$bookId#notes", ['note' => $error], ['note' => $note]);
 }
 
-$notetoSave = new Note($bookId, $userId, $note, $connObj);
-
-
-$success = $notetoSave->addNoteToDatabase();
-
-
-// $status = true;
-if ($success) {
-    echo json_encode(['success' => 1, 'error' => 'Failed to delete note']);
-} else {
-    echo json_encode(['success' => 0, 'error' => 'Failed to delete note']);
-}
+Note::addNoteToDatabase($bookId, $userId, $note, $connObj);
+redirect("book-display.php?id=$bookId#notes");

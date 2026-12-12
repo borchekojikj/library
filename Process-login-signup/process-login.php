@@ -1,77 +1,16 @@
 <?php
 
-
 require_once '../Autoload.php';
-require_once '../Classes/User.php';
+require_post();
 
-$username = $_POST['username'];
-$password = $_POST['password'];
+$username = input('username');
+$password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+$book = ctype_digit(input('book')) ? (int) input('book') : null;
+$user = User::authenticate($username, $password, $connObj);
 
-$errors = [
-    'usernameErrors' =>  [],
-    'passwordErrors' => []
-];
-
-$inputValues = [
-    'username'  => trim($_POST['username']),
-    'password' => trim($_POST['password']),
-];
-
-if (empty($username)) {
-    array_push($errors['usernameErrors'], 'Username is required!');
+if (!$user) {
+    form_failed('login', 'login.php' . ($book ? "?book=$book" : ''), ['password' => 'This username and password do not belong together.'], ['username' => $username]);
 }
 
-
-if (empty($password)) {
-    array_push($errors['passwordErrors'], 'Password is required!');
-    $_SESSION['errors'] = $errors;
-    $_SESSION['data'] = $inputValues;
-    header("Location: ../login.php");
-    die();
-}
-
-
-
-
-
-
-
-
-$user = new User($username, $password, $connObj);
-
-if (!$user->userExists()) {
-    array_push($errors['usernameErrors'], 'Invalid Password-Username combination');
-    $_SESSION['errors'] = $errors;
-    $_SESSION['data'] = $inputValues;
-    header("Location: ../login.php?");
-    die();
-}
-
-$authUser = $user->authenticate();
-if (!$authUser) {
-    array_push($errors['passwordErrors'], 'Wrong password!');
-}
-
-if (!empty($errors['passwordErrors']) || !empty($errors['usernameErrors'])) {
-    $_SESSION['errors'] = $errors;
-    $_SESSION['data'] = $inputValues;
-    header("Location: ../login.php?");
-    die();
-}
-
-if ($authUser['role'] == '1') {
-    $_SESSION['isFirstLogin'] = true;
-    $_SESSION['userId'] = $authUser['id'];
-    $_SESSION['username'] = $authUser['username'];
-    $_SESSION['status'] = 'admin';
-    header("Location: ../index.php");
-    die();
-} else {
-    $_SESSION['isFirstLogin'] = true;
-    $_SESSION['username'] = $authUser['username'];
-    $_SESSION['userId'] = $authUser['id'];
-    $_SESSION['status'] = 'user';
-
-    header("Location: ../index.php");
-    die();
-}
+User::logIn((int) $user['id'], $user['username'], (int) $user['role'] === 1);
+redirect($book ? "book-display.php?id=$book" : 'index.php');

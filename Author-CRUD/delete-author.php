@@ -1,27 +1,10 @@
 <?php
 
-
-
-require_once '../Classes/Author.php';
 require_once '../Autoload.php';
+require_post();
+require_admin();
 
+$author = Author::fetchAuthorWithId((int) input('id'), $connObj) ?? stop(404, 'This author is not here', 'It may have been deleted already.');
 
-if ($_SESSION['status'] !== 'admin') {
-    header("Location: index.php?error=accessdenied");
-}
-
-$authorId = $_GET['id'];
-
-
-
-
-
-$status = Author::deleteAuthor($authorId, $connObj);
-
-
-// Return response
-if ($status) {
-    echo json_encode(['success' => true]);
-} else {
-    echo json_encode(['success' => false, 'error' => 'Failed to delete Author']);
-}
+Author::deleteAuthor((int) $author['id'], $connObj);
+redirect('Admin-views/view-authors.php', "{$author['firstname']} {$author['lastname']} was deleted.");

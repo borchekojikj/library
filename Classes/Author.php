@@ -1,172 +1,53 @@
 <?php
 
-
 class Author
 {
-
-    private $firstName;
-    private $lastName;
-    private $biography;
-    private $connObj;
-
-    public function __construct($firstName, $lastName, $biography, $connObj)
+    public static function fetchAuthors(PDO $connObj): array
     {
-        $this->setFirstName($firstName);
-        $this->setLastName($lastName);
-        $this->setBiography($biography);
-        $this->setConnObj($connObj);
+        return $connObj->query('SELECT author.*, (SELECT COUNT(*) FROM book WHERE book.author_id = author.id) AS books
+            FROM author WHERE deleted = 0 ORDER BY lastname, firstname')->fetchAll();
     }
 
-    // CREATE
-    public function addAuthorToDatabase()
+    public static function fetchAuthorWithId(int $authorId, PDO $connObj): ?array
     {
+        $statement = $connObj->prepare('SELECT * FROM author WHERE id = :id');
+        $statement->execute(['id' => $authorId]);
 
-        $firstName = $this->getFirstName();
-        $lastName = $this->getLastName();
-        $bio = $this->getBiography();
-        $connObj = $this->getConnObj();
-
-        $data = [
-            'firstname' => $firstName,
-            'lastname' => $lastName,
-            'biography' => $bio
-        ];
-
-        $sql = "INSERT INTO author (firstname, lastname, biography) VALUES (:firstname, :lastname, :biography)";
-        $statement = $connObj->prepare($sql);
-        $status = $statement->execute($data);
-
-        return $status;
+        return $statement->fetch() ?: null;
     }
 
-    // READ
-    public static function fetchAuthors($connObj)
+    public static function addAuthorToDatabase(array $data, PDO $connObj): void
     {
-        // $connObj = $this->getConnObj();
-        $sql = "SELECT * FROM author WHERE deleted=0";
-        $statement = $connObj->query($sql);
-        $authors = $statement->fetchAll(PDO::FETCH_ASSOC);
-        return $authors;
+        $connObj->prepare('INSERT INTO author (firstname, lastname, biography, deleted) VALUES (:firstname, :lastname, :biography, 0)')->execute($data);
     }
 
-    // DELETE
-    public static function deleteAuthor($authorId, $connObj)
+    public static function editAuthor(int $authorId, array $data, PDO $connObj): void
     {
-
-
-        $id = $authorId;
-        $query = "UPDATE author SET deleted=1    WHERE id=:id";
-        $stmt = $connObj->prepare($query);
-
-        $stmt->bindParam(':id', $id);
-        $status = $stmt->execute();
-        return $status;
+        $connObj->prepare('UPDATE author SET firstname = :firstname, lastname = :lastname, biography = :biography WHERE id = :id')->execute($data + ['id' => $authorId]);
     }
 
-    // UPDATE
-    public static function editAuthor(array $data, $connObj)
+    /** The author stays in the database, and the books are hidden from readers. */
+    public static function deleteAuthor(int $authorId, PDO $connObj): void
     {
-        $query = "UPDATE author
-        SET firstname=:firstname, lastname = :lastname, biography = :biography
-        WHERE id=:id";
-
-        $statement = $connObj->prepare($query);
-        $status = $statement->execute($data);
-
-        return $status;
+        $connObj->prepare('UPDATE author SET deleted = 1 WHERE id = :id')->execute(['id' => $authorId]);
     }
 
-
-    public static function fetchAuthorWithId($authorId, $connObj)
+    /** @return array{0: array<string, string>, 1: array<string, string>} the data, and what is wrong */
+    public static function check(): array
     {
+        $errors = [];
+        $data = ['firstname' => input('firstname'), 'lastname' => input('lastname'), 'biography' => input('biography')];
 
-        $sql = "SELECT * FROM author WHERE id=:id";
-        $statement = $connObj->prepare($sql);
-        $statement->bindParam(':id', $authorId, PDO::PARAM_INT);
-        $statement->execute();
-        $author = $statement->fetch(PDO::FETCH_ASSOC);
+        foreach (['firstname' => 'first', 'lastname' => 'last'] as $name => $word) {
+            if (mb_strlen($data[$name]) < 2 || mb_strlen($data[$name]) > 255) {
+                $errors[$name] = "Write a $word name with at least 2 letters.";
+            }
+        }
+        $length = mb_strlen($data['biography']);
+        if ($length < 20 || $length > 255) {
+            $errors['biography'] = "Use 20 to 255 characters. These are $length.";
+        }
 
-        return $author;
-    }
-
-
-    /**
-     * Get the value of firstName
-     */
-    public function getFirstName()
-    {
-        return $this->firstName;
-    }
-
-    /**
-     * Set the value of firstName
-     *
-     * @return  self
-     */
-    public function setFirstName($firstName)
-    {
-        $this->firstName = $firstName;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of lastName
-     */
-    public function getLastName()
-    {
-        return $this->lastName;
-    }
-
-    /**
-     * Set the value of lastName
-     *
-     * @return  self
-     */
-    public function setLastName($lastName)
-    {
-        $this->lastName = $lastName;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of biography
-     */
-    public function getBiography()
-    {
-        return $this->biography;
-    }
-
-    /**
-     * Set the value of biography
-     *
-     * @return  self
-     */
-    public function setBiography($biography)
-    {
-        $this->biography = $biography;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of connObj
-     */
-    public function getConnObj()
-    {
-        return $this->connObj;
-    }
-
-    /**
-     * Set the value of connObj
-     *
-     * @return  self
-     */
-    public function setConnObj($connObj)
-    {
-        $this->connObj = $connObj;
-
-        return $this;
+        return [$data, $errors];
     }
 }

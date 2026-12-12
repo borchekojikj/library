@@ -1,164 +1,65 @@
 <?php
 
-
+/**
+ * Notes are private. Every question to the database names the reader, so nobody gets to the notes of someone else.
+ */
 class Note
 {
-
-    private $bookId;
-    private $userId;
-    private $note;
-    private $connObj;
-
-    public function __construct($bookId, $userId, $note, $connObj)
+    public static function addNoteToDatabase(int $bookId, int $userId, string $text, PDO $connObj): void
     {
-        $this->setBookId($bookId);
-        $this->setUserId($userId);
-        $this->setNote($note);
-        $this->setConnObj($connObj);
+        $connObj->prepare('INSERT INTO notes (note, user_id, book_id) VALUES (:note, :user_id, :book_id)')
+            ->execute(['note' => $text, 'user_id' => $userId, 'book_id' => $bookId]);
     }
 
-    public function addNoteToDatabase()
+    public static function fetchUserNotes(int $bookId, int $userId, PDO $connObj): array
     {
+        $statement = $connObj->prepare('SELECT * FROM notes WHERE book_id = :book_id AND user_id = :user_id ORDER BY id');
+        $statement->execute(['book_id' => $bookId, 'user_id' => $userId]);
 
-        $bookId = $this->getBookId();
-        $userId = $this->getUserId();
-        $comment_text = $this->getNote();
-        $connObj = $this->getConnObj();
-
-        $data = [
-            'note' => $comment_text,
-            'user_id' => $userId,
-            'book_id' => $bookId,
-        ];
-
-        $sql = "INSERT INTO notes (note,  user_id, book_id) VALUES (:note, :user_id, :book_id)";
-        $statement = $connObj->prepare($sql);
-        $status = $statement->execute($data);
-        return $status;
+        return $statement->fetchAll();
     }
 
-
-    public static function fetchUserNotes($bookId, $userId, $connObj)
+    /** One note, if it belongs to this reader. */
+    public static function fetchNote(int $noteId, int $userId, PDO $connObj): ?array
     {
+        $statement = $connObj->prepare('SELECT * FROM notes WHERE id = :id AND user_id = :user_id');
+        $statement->execute(['id' => $noteId, 'user_id' => $userId]);
 
-        $data = [
-            'user_id' => $userId,
-            'book_id' => $bookId,
-        ];
-        $sql = "SELECT * FROM notes WHERE book_id=:book_id AND user_id=:user_id";
-        $statement = $connObj->prepare($sql);
-        $statement->execute($data);
-        $notes = $statement->fetchAll(PDO::FETCH_ASSOC);
-
-        return $notes;
+        return $statement->fetch() ?: null;
     }
 
-
-
-    public static function deleteNoteById($noteId, $connObj)
+    /** @return array<int, int> how many notes this reader has, by book */
+    public static function countByBook(int $userId, PDO $connObj): array
     {
-        $id = $noteId;
-        $query = "DELETE FROM notes WHERE id=:id";
-        $stmt = $connObj->prepare($query);
+        $statement = $connObj->prepare('SELECT book_id, COUNT(*) FROM notes WHERE user_id = :user_id GROUP BY book_id');
+        $statement->execute(['user_id' => $userId]);
 
-        $stmt->bindParam(':id', $id);
-        $status = $stmt->execute();
-
-        return $status;
+        return $statement->fetchAll(PDO::FETCH_KEY_PAIR);
     }
 
-    public static function editNote($noteId, $content, $connObj)
+    /** The book this reader wrote in last. */
+    public static function lastBookId(int $userId, PDO $connObj): ?int
     {
-        $id = $noteId;
-        $content = $content;
-        $query = "UPDATE notes
-        SET note=:note
-        WHERE id=:id";
-        $stmt = $connObj->prepare($query);
-        $stmt->bindParam(':id', $id);
-        $stmt->bindParam(':note', $content);
-        $status = $stmt->execute();
+        $statement = $connObj->prepare('SELECT book_id FROM notes WHERE user_id = :user_id ORDER BY id DESC LIMIT 1');
+        $statement->execute(['user_id' => $userId]);
+        $id = $statement->fetchColumn();
 
-        return $status;
+        return $id === false ? null : (int) $id;
     }
 
-    /**
-     * Get the value of bookId
-     */
-    public function getBookId()
+    public static function editNote(int $noteId, int $userId, string $text, PDO $connObj): void
     {
-        return $this->bookId;
+        $connObj->prepare('UPDATE notes SET note = :note WHERE id = :id AND user_id = :user_id')->execute(['note' => $text, 'id' => $noteId, 'user_id' => $userId]);
     }
 
-    /**
-     * Set the value of bookId
-     *
-     * @return  self
-     */
-    public function setBookId($bookId)
+    public static function deleteNoteById(int $noteId, int $userId, PDO $connObj): void
     {
-        $this->bookId = $bookId;
-
-        return $this;
+        $connObj->prepare('DELETE FROM notes WHERE id = :id AND user_id = :user_id')->execute(['id' => $noteId, 'user_id' => $userId]);
     }
 
-    /**
-     * Get the value of userId
-     */
-    public function getUserId()
+    /** What is wrong with a note or comment, if anything. */
+    public static function checkText(string $text): ?string
     {
-        return $this->userId;
-    }
-
-    /**
-     * Set the value of userId
-     *
-     * @return  self
-     */
-    public function setUserId($userId)
-    {
-        $this->userId = $userId;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of note
-     */
-    public function getNote()
-    {
-        return $this->note;
-    }
-
-    /**
-     * Set the value of note
-     *
-     * @return  self
-     */
-    public function setNote($note)
-    {
-        $this->note = $note;
-
-        return $this;
-    }
-
-    /**
-     * Get the value of connObj
-     */
-    public function getConnObj()
-    {
-        return $this->connObj;
-    }
-
-    /**
-     * Set the value of connObj
-     *
-     * @return  self
-     */
-    public function setConnObj($connObj)
-    {
-        $this->connObj = $connObj;
-
-        return $this;
+        return $text === '' ? 'Write something first.' : (mb_strlen($text) > 255 ? 'Use at most 255 characters. These are ' . mb_strlen($text) . '.' : null);
     }
 }

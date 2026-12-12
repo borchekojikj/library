@@ -1,7 +1,8 @@
 <?php
 
-session_start();
-session_destroy();
+require_once './Autoload.php';
+require_post();
 
-
-header("Location: index.php");
+$_SESSION = [];
+session_regenerate_id(true);
+redirect('index.php');

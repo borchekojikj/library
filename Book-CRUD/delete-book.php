@@ -1,21 +1,10 @@
 <?php
 
-
 require_once '../Autoload.php';
-require_once '../Classes/Book.php';
+require_post();
+require_admin();
 
+$book = Book::fetchBookWithId((int) input('id'), $connObj) ?? stop(404, 'This book is not here', 'It may have been deleted already.');
 
-$bookId = $_GET['id'];
-
-
-
-
-$status = Book::deleteBook($bookId, $connObj);
-
-
-// Return response
-if ($status) {
-    echo json_encode(['success' => true]);
-} else {
-    echo json_encode(['success' => false, 'error' => 'Failed to delete Author']);
-}
+Book::deleteBook((int) $book['id'], $connObj);
+redirect('Admin-views/view-books.php', "{$book['title']} was deleted.");

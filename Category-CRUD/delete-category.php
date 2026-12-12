@@ -1,18 +1,10 @@
 <?php
 
 require_once '../Autoload.php';
+require_post();
+require_admin();
 
-require_once '../Classes/Category.php';
+$category = Category::fetchCategorieWithId((int) input('id'), $connObj) ?? stop(404, 'This category is not here', 'It may have been deleted already.');
 
-
-$categoryId = $_GET['id'];
-
-$status = Category::deleteCategory($categoryId, $connObj);
-
-
-
-if ($status) {
-    echo json_encode(['success' => true]);
-} else {
-    echo json_encode(['success' => false, 'error' => 'Failed to delete Author']);
-}
+Category::deleteCategory((int) $category['id'], $connObj);
+redirect('Admin-views/view-categories.php', "{$category['title']} was deleted.");

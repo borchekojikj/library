@@ -1,222 +1,75 @@
 <?php
 
-
 require_once './Autoload.php';
-require_once './Classes/Book.php';
-require_once './Classes/Category.php';
-require_once './Classes/Comment.php';
 
-
+$userId = user_id();
 $books = Book::fetchBooks($connObj);
-$categories = Category::fetchCategories($connObj);
+$notes = $userId ? Note::countByBook($userId, $connObj) : [];
+$comments = $userId ? Comment::fetchCommentsForUser($userId, $connObj) : [];
 
-$user = $_SESSION['status'] ?? '';
-$username = $_SESSION['username'] ?? '';
-$userId = $_SESSION['userId'] ?? '';
+// The categories that are switched on are part of the address, so a list can be shared and the back button works.
+$categories = array_values(array_unique(array_column($books, 'category')));
+sort($categories);
+$picked = array_values(array_intersect($categories, array_filter((array) ($_GET['category'] ?? []), 'is_string')));
+$shown = $picked ? array_filter($books, fn ($book) => in_array($book['category'], $picked, true)) : $books;
 
-// print_r($books);
-$userComments = Comment::fetchCommentsForUser($userId, $connObj);
-$numberOfComments = 0;
+// On top lies the book this reader wrote in last, or the first one.
+$byId = array_column($books, null, 'id');
+$lastBook = $userId ? Note::lastBookId($userId, $connObj) : null;
+$open = $byId[$lastBook] ?? ($books[0] ?? null);
+$openNotes = $open && isset($notes[$open['id']]) ? array_slice(Note::fetchUserNotes($open['id'], $userId, $connObj), -2) : [];
 
-if (isset($_SESSION['status']) && $_SESSION['status'] === 'admin') {
-    $comments = Comment::fetchAllPendingComments($connObj);
-    $numberOfComments = count($comments);
-}
+$filter = fn (array $names) => url('index.php') . ($names ? '?' . http_build_query(['category' => array_values($names)]) : '') . '#books';
 
-$isFirstLogin = $_SESSION['isFirstLogin'] ?? '';
-
-
+page_start('Books', 'index');
 ?>
-
-<!DOCTYPE html>
-<html>
-
-<head>
-    <title>Brainster Library</title>
-    <meta charset="utf-8" />
-    <meta name="keywords" content="" />
-    <meta name="description" content="" />
-    <meta name="author" content="" />
-    <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-    <!-- BOOTSTRAP CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" crossorigin="anonymous">
-    <!-- BOOTSTRAP ICONS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.4/font/bootstrap-icons.css">
-    <!-- CUSTOM CSS -->
-    <link rel="stylesheet" href="style.css">
-    <!-- SEETALERT -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-
-</head>
-
-<body>
-
-
-    <!-- Header -->
-    <header>
-        <nav class="navbar navbar-expand-lg navbar-dark  bg-black border-bottom border-dark">
-            <div class="container-fluid py-1 ">
-                <div class="w-25">
-                    <span class="navbar-brand px-2" href="index.php">Brainster Library</span>
-                </div>
-
-                <?php if (isset($_SESSION['status']) && $_SESSION['status'] == 'admin') { ?>
-                    <div class="w-50 text-center">
-                        <a href="adminDashboard.php" class="btn btn-danger px-3 py-1">Admin Dashboard</a>
-                    </div>
-                <?php } else { ?>
-                    <div class="w-50 text-center" id="name">
-                        <span class="text-white"><?= $username ?></span>
-                    </div>
-                <?php } ?>
-
-
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-
-                <div class="collapse navbar-collapse  justify-content-lg-end" id="navbarSupportedContent">
-                    <ul class="navbar-nav ">
-                        <?php if (isset($_SESSION['status'])) { ?>
-                            <?php if ($_SESSION['status'] === 'user') {
-                                echo "<li class='nav-item'>
-                                        <a class='nav-link' href='#' type='button'  data-bs-toggle='modal' data-bs-target='#exampleModal'>Apply</a>
-                                      </li>";
-                            } ?>
-                            <li class="nav-item">
-                                <a class="nav-link" href="logout.php">Logout</a>
-                            </li>
-                        <?php } else { ?>
-                            <li class="nav-item">
-                                <a class="nav-link" href="register.php">Sign Up</a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link" href="login.php">Login</a>
-                            </li>
-                        <?php } ?>
-                    </ul>
-                </div>
-
+<main>
+    <section class="hero">
+        <div class="inner">
+            <div class="hero__text">
+                <h1>A library you can write in</h1>
+                <p class="lead">Keep private notes in every book. A folded corner shows where you left them.</p>
+                <?php if (!$userId) : ?>
+                    <a class="btn" href="<?= e(url('register.php')) ?>">Sign up and start a note</a>
+                <?php elseif ($open) : ?>
+                    <a class="btn" href="<?= e(url("book-display.php?id={$open['id']}")) ?>">Open <?= e(shorten($open['title'], 40)) ?></a>
+                <?php endif ?>
             </div>
-        </nav>
-
-        <div class="banner">
-            <div class="container1">
-                <div class="box" id="bannerContainer">
+            <?php if ($open) : ?>
+                <div class="hero__book">
+                    <a href="<?= e(url("book-display.php?id={$open['id']}")) ?>" tabindex="-1" aria-hidden="true"><?= cover($open, $openNotes || !$userId) ?></a>
+                    <?php if ($openNotes) : ?>
+                        <div class="margin"><?php foreach ($openNotes as $note) : ?><p><?= e($note['note']) ?></p><?php endforeach ?><span>Your notes</span></div>
+                    <?php else : ?>
+                        <div class="margin"><p><?= e(shorten($open['summary'], 120)) ?></p></div>
+                    <?php endif ?>
                 </div>
-                <div class="btns">
-                    <div class="btn prev"></div>
-                    <div class="btn next"></div>
-                </div>
-            </div>
+            <?php endif ?>
         </div>
+    </section>
 
-    </header>
-
-
-    <!-- Main -->
-    <main>
-        <div class="container-fluid">
-
-            <h2 class="text-center mt-5 madimi-one-regular">Books Catalogue</h2>
-
-            <div class="text-center mt-4">
-
-                <!-- Container for the filters -->
-
-                <div class="row mb-5">
-                    <div class="col-12">
-                        <div class="filters" id="filters">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Container for the Cards -->
-
-                <div class="row ">
-                    <div class="col-12">
-                        <div class="d-flex gap-5 flex-wrap justify-content-center" id="bookContainer">
-                        </div>
-                    </div>
-                </div>
-            </div>
-
+    <section class="inner page" id="books" aria-labelledby="count">
+        <div class="head">
+            <h2 id="count"><?= plural(count($shown), 'book', 'books') ?></h2>
+            <nav class="chips" aria-label="Categories">
+                <a class="chip" href="<?= e($filter([])) ?>"<?= $picked ? '' : ' aria-current="true"' ?>>All</a>
+                <?php foreach ($categories as $category) : $on = in_array($category, $picked, true) ?>
+                    <a class="chip" href="<?= e($filter($on ? array_diff($picked, [$category]) : [...$picked, $category])) ?>"<?= $on ? ' aria-current="true"' : '' ?>><?= e($category) ?></a>
+                <?php endforeach ?>
+            </nav>
         </div>
-    </main>
-
-    <?php require_once './Components/footer.html'; ?>
-
-    <!-- Modal -->
-    <div class="modal fade" id="exampleModal" tabindex="-1" aria-labelledby="exampleModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content box-color text-white pb-3">
-                <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">You want to Publish your own Book?</h1>
-                    <button type="button" class="btn-close bg-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body">
-                    <p class="text-center">Send us your contact Details</p>
-
-                    <form>
-                        <div class="mb-3">
-                            <label for="exampleInputEmail1" class="form-label">Email address</label>
-                            <input type="email" class="form-control" id="exampleInputEmail1" aria-describedby="emailHelp">
-                            <div id="emailHelp" class="form-text text-white">We'll never share your email with anyone else.</div>
-                        </div>
-                        <div class="mb-3">
-                            <label for="exampleInputPassword1" class="form-label">Telephone Number</label>
-                            <input type="number" class="form-control" id="exampleInputPassword1">
-                        </div>
-                        <div class="mb-3">
-                            <label for="fileInput" class="form-label">Send us a Copy of your Book.</label>
-                            <input type="file" class="form-control" id="fileInput" aria-describedby="fileHelp">
-                            <div id="fileHelp" class="form-text text-white">The informations will be held strongly confidential!</div>
-                        </div>
-
-                        <div class="mb-3 form-check">
-                            <input type="checkbox" class="form-check-input" id="exampleCheck1">
-                            <label class="form-check-label" for="exampleCheck1">Check me out</label>
-                        </div>
-
-                        <button type="submit" class="btn text-white bg-success bg-opacity-50">Apply</button>
-                    </form>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
+        <?php if (!$shown) : ?>
+            <p class="empty">There are no books here yet.</p>
+        <?php endif ?>
+        <div class="shelf">
+            <?php foreach ($shown as $book) : $count = $notes[$book['id']] ?? 0; $comment = $comments[$book['id']] ?? null ?>
+                <a class="book" href="<?= e(url("book-display.php?id={$book['id']}")) ?>">
+                    <?= cover($book, $count > 0) ?>
+                    <span class="book__line"><span class="muted"><?= e($book['category']) ?></span><?php if ($count) : ?><strong><?= plural($count, 'note', 'notes') ?></strong><?php endif ?></span>
+                    <?php if ($comment === Comment::WAITING || $comment === Comment::DECLINED) : ?><strong class="book__line"><?= $comment === Comment::WAITING ? 'Your comment is waiting' : 'Your comment was declined' ?></strong><?php endif ?>
+                </a>
+            <?php endforeach ?>
         </div>
-    </div>
-
-    <script>
-        // SEETALERT FOR ADMIN
-        const user = <?php echo json_encode($user); ?>;
-        const username = <?php echo json_encode($username); ?>;
-        const numberOfComments = <?php echo json_encode($numberOfComments); ?>;
-        const isFirstLogin = <?php echo json_encode($isFirstLogin) ?>;
-        // Banner 
-        const books = <?php echo json_encode($books); ?>;
-        // MAIN
-        const categories = <?php echo json_encode($categories); ?>;
-        // USER COMMENTS
-        const userComments = <?php echo json_encode($userComments); ?>;
-        // LOGIN STATUS
-        let loginStatus = <?php echo json_encode($isFirstLogin); ?>;
-    </script>
-
-    <script src="./Javascript/index.js"></script>
-
-    <!-- POPPER JS -->
-    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.6/dist/umd/popper.min.js" integrity="sha384-oBqDVmMz9ATKxIep9tiCxS/Z9fNfEXiDAYTujMAeBAsjFuCZSmKbSSUnQlmh/jp3" crossorigin="anonymous"></script>
-
-    <!-- BOOTSTRAP JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.min.js" integrity="sha384-cuYeSxntonz0PPNlHhBs68uyIAVpIIOZZ5JqeqvYYIcEL727kskC66kF92t6Xl2V" crossorigin="anonymous"></script>
-</body>
-
-</html>
-
-<?php
-$_SESSION['isFirstLogin'] = false;
-
-?>
+    </section>
+</main>
+<?php page_end();

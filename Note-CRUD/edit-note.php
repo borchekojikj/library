@@ -1,43 +1,16 @@
 <?php
 
-session_start();
-// Check if the request method is POST
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+require_once '../Autoload.php';
+require_post();
 
+$userId = require_login();
+$noteId = (int) input('id');
+$text = input('note');
+$note = Note::fetchNote($noteId, $userId, $connObj) ?? stop(404, 'This note is not here', 'It may have been deleted.');
 
-    require_once '../Classes/Note.php';
-    require_once '../Autoload.php';
-
-
-
-    // Retrieve the raw POST data
-    $postData = file_get_contents("php://input");
-
-
-
-    // Decode the JSON data
-    $request = json_decode($postData);
-
-    // Access the 'id' parameter
-    $noteId = $request->id;
-    $content = $request->content;
-
-
-    // Delete the note from the database
-    $success = Note::editNote($noteId, $content, $connObj);
-
-
-    echo json_encode($success);
-    // Close the database connection
-
-
-
-    // Return response
-    if ($success) {
-        echo json_encode(['success' => true]);
-    } else {
-        echo json_encode(['success' => false, 'error' => 'Failed to delete note']);
-    }
-} else {
-    echo json_encode(['success' => false, 'error' => 'ID field is missing']);
+if ($error = Note::checkText($text)) {
+    form_failed('note', "book-display.php?id={$note['book_id']}#notes", ['note' => $error], ['id' => $noteId, 'note' => $text]);
 }
+
+Note::editNote($noteId, $userId, $text, $connObj);
+redirect("book-display.php?id={$note['book_id']}#notes");

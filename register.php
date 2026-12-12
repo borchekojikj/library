@@ -1,78 +1,21 @@
 <?php
 
-session_start();
+require_once './Autoload.php';
 
+$book = filter_input(INPUT_GET, 'book', FILTER_VALIDATE_INT) ?: null;
+if (user_id()) {
+    redirect('index.php');
+}
+$form = form_state('signup');
 
-
-$errors = $_SESSION['errors'] ?? [];
-$data = $_SESSION['data'] ?? [];
-
-
+door_start('Sign up');
 ?>
-
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Library Sign Up</title>
-    <!-- Bootstrap CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css">
-
-
-    <!-- Custom CSS -->
-    <link rel="stylesheet" href="style.css">
-</head>
-
-<body class="bg-lightblue vh-100">
-
-    <nav class="navbar transparent-nav">
-        <a class="navbar-brand text-white rounded p-2 py-1 d-block ms-2 box-color" href="index.php">LIBRARY</a>
-    </nav>
-
-
-    <div class="user-container box-color text-white">
-        <h1 class="text-center mb-4">Sign Up</h1>
-        <form action="./Process-login-signup/process-signup.php" method="POST" class="mb-4">
-            <div class="mb-3">
-                <label for="exampleInputEmail1" class="form-label fw-bold">Username</label>
-                <input type="text" name="username" class="form-control" id="exampleInputEmail1" placeholder="Enter username" value="<?= isset($data['username']) ? $data['username'] : '' ?>">
-                <?php if (!empty($errors['usernameErrors'])) : ?>
-                    <div class="alert alert-danger mt-2">
-                        <?php foreach ($errors['usernameErrors'] as $error) : ?>
-                            <div><?= $error ?></div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-
-            <div class="mb-3">
-                <label for="password" class="form-label fw-bold">Password</label>
-                <input id="password" type="password" class="form-control" placeholder="Enter password" name="password" value="<?= isset($data['password']) ? $data['password'] : '' ?>">
-                <?php if (!empty($errors['passwordErrors'])) : ?>
-                    <div class="alert alert-danger mt-2">
-                        <?php foreach ($errors['passwordErrors'] as $error) : ?>
-                            <div><?= $error ?></div>
-                        <?php endforeach; ?>
-                    </div>
-                <?php endif; ?>
-            </div>
-
-
-            <div class="mb-3">
-                <p>Already have an account? <a href="login.php" class="text-decoration-none">Log in</a></p>
-            </div>
-            <button type="submit" class="btn btn-success w-100">Sign Up</button>
-        </form>
-    </div>
-
-    <!-- Bootstrap JS -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
-</body>
-
-</html>
-
-<?php
-session_unset();
-?>
+<form class="form" method="post" action="<?= e(url('Process-login-signup/process-signup.php')) ?>">
+    <?= csrf_field() ?><?php if ($book) : ?><input type="hidden" name="book" value="<?= $book ?>"><?php endif ?>
+    <h1>Sign up</h1>
+    <?= field('username', 'Username', $form['data']['username'] ?? '', $form['errors'], ['hint' => 'At least 5 letters or numbers, without spaces. Others see it next to your comments.', 'attributes' => 'autocomplete="username" minlength="5" maxlength="50" required autofocus']) ?>
+    <?= field('password', 'Password', '', $form['errors'], ['type' => 'password', 'hint' => 'At least 8 characters, with a capital letter and a sign such as ! or ?', 'attributes' => 'autocomplete="new-password" minlength="8" required']) ?>
+    <button type="submit" class="btn">Sign up</button>
+    <p>You have an account? <a href="<?= e(url('login.php' . ($book ? "?book=$book" : ''))) ?>"><strong>Log in</strong></a></p>
+</form>
+<?php door_end();

@@ -1,19 +1,8 @@
 <?php
 
-
-
 require_once '../Autoload.php';
-require_once '../Classes/Comment.php';
+require_post();
+require_admin();
 
-$commentId = $_GET['id'];
-
-$status = Comment::aproveComment($commentId, $connObj);
-
-
-if ($status) {
-    header("Location: {$_SERVER['HTTP_REFERER']}?status=updated");
-    die();
-} else {
-    header("Location: {$_SERVER['HTTP_REFERER']}?status=error");
-    die();
-}
+Comment::setStatus((int) input('id'), Comment::APPROVED, $connObj);
+redirect('adminDashboard.php' . (in_array(input('show'), ['approved', 'declined'], true) ? '?show=' . input('show') : ''));

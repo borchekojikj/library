@@ -1,22 +1,9 @@
 <?php
 
-
 require_once '../Autoload.php';
-require_once '../Classes/Comment.php';
+require_post();
 
-
-
-$commentId = $_GET['id'];
-
-
-
-$status =  Comment::deleteComment($commentId, $connObj);
-
-
-if ($status) {
-    header("Location: {$_SERVER['HTTP_REFERER']}#comments");
-    die();
-} else {
-    header("Location: {$_SERVER['HTTP_REFERER']}#comments");
-    die();
+if (!Comment::deleteComment((int) input('id'), require_login(), $connObj)) {
+    stop(404, 'This comment is not yours', 'You can delete the comments you wrote.');
 }
+redirect('book-display.php?id=' . (int) input('bookId') . '#comments');

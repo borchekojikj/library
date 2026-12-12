@@ -1,0 +1,7 @@
+.DS_Store
+config.php
+Database/*.sqlite*
+
+# Kept on this computer only: the first database with its accounts, and a diagram of another project
+Database/project_2_db.sql
+*.drawio
